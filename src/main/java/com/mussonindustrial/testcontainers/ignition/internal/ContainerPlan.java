@@ -21,8 +21,14 @@ public final class ContainerPlan {
     /** Environment variables applied to the container. */
     private final Map<String, String> environment;
 
-    /** Command arguments passed to the container. */
-    private final List<String> arguments;
+    /** Separator between runtime arguments and supplemental arguments. */
+    public static final String SUPPLEMENTAL_ARGUMENT_SEPARATOR = "--";
+
+    /** Runtime arguments read by the image entrypoint, placed before the separator. */
+    private final List<String> runtimeArguments;
+
+    /** JVM, wrapper and Gateway arguments, placed after the separator. */
+    private final List<String> supplementalArguments;
 
     /** Container ports exposed by the plan. */
     private final Set<Integer> exposedPorts;
@@ -42,7 +48,8 @@ public final class ContainerPlan {
     private ContainerPlan(Builder builder) {
         environment = Collections.unmodifiableMap(new LinkedHashMap<>(builder.environment));
 
-        arguments = List.copyOf(builder.arguments);
+        runtimeArguments = List.copyOf(builder.runtimeArguments);
+        supplementalArguments = List.copyOf(builder.supplementalArguments);
 
         exposedPorts = Collections.unmodifiableSet(new LinkedHashSet<>(builder.exposedPorts));
 
@@ -72,10 +79,40 @@ public final class ContainerPlan {
     /**
      * Returns the container command arguments.
      *
+     * <p>Runtime arguments always precede the separator, and supplemental
+     * arguments always follow it. The separator is omitted when there are no
+     * supplemental arguments.
+     *
      * @return immutable argument list
      */
     public List<String> arguments() {
-        return arguments;
+        if (supplementalArguments.isEmpty()) {
+            return runtimeArguments;
+        }
+
+        List<String> arguments = new ArrayList<>(runtimeArguments);
+        arguments.add(SUPPLEMENTAL_ARGUMENT_SEPARATOR);
+        arguments.addAll(supplementalArguments);
+
+        return List.copyOf(arguments);
+    }
+
+    /**
+     * Returns the runtime arguments read by the image entrypoint.
+     *
+     * @return immutable argument list
+     */
+    public List<String> runtimeArguments() {
+        return runtimeArguments;
+    }
+
+    /**
+     * Returns the JVM, wrapper and Gateway arguments.
+     *
+     * @return immutable argument list
+     */
+    public List<String> supplementalArguments() {
+        return supplementalArguments;
     }
 
     /**
@@ -121,7 +158,8 @@ public final class ContainerPlan {
      */
     public boolean isEmpty() {
         return environment.isEmpty()
-                && arguments.isEmpty()
+                && runtimeArguments.isEmpty()
+                && supplementalArguments.isEmpty()
                 && exposedPorts.isEmpty()
                 && fileCopies.isEmpty()
                 && generatedFiles.isEmpty()
@@ -137,8 +175,11 @@ public final class ContainerPlan {
         /** Environment variables collected by the builder. */
         private final Map<String, String> environment = new LinkedHashMap<>();
 
-        /** Command arguments collected by the builder. */
-        private final List<String> arguments = new ArrayList<>();
+        /** Runtime arguments collected by the builder. */
+        private final List<String> runtimeArguments = new ArrayList<>();
+
+        /** Supplemental arguments collected by the builder. */
+        private final List<String> supplementalArguments = new ArrayList<>();
 
         /** Exposed ports collected by the builder. */
         private final Set<Integer> exposedPorts = new LinkedHashSet<>();
@@ -185,41 +226,50 @@ public final class ContainerPlan {
         }
 
         /**
-         * Adds a command argument.
+         * Adds runtime arguments read by the image entrypoint.
          *
-         * @param value argument value
+         * @param values argument values
          * @return this builder
          */
-        public Builder argument(String value) {
-            arguments.add(requireCommandArgument(value));
+        public Builder runtimeArguments(String... values) {
+            Objects.requireNonNull(values, "values");
+
+            return runtimeArguments(Arrays.asList(values));
+        }
+
+        /**
+         * Adds runtime arguments read by the image entrypoint.
+         *
+         * @param values argument values
+         * @return this builder
+         */
+        public Builder runtimeArguments(Collection<String> values) {
+            addCommandArguments(runtimeArguments, values);
 
             return this;
         }
 
         /**
-         * Adds command arguments.
+         * Adds JVM, wrapper or Gateway arguments.
          *
          * @param values argument values
          * @return this builder
          */
-        public Builder arguments(String... values) {
+        public Builder supplementalArguments(String... values) {
             Objects.requireNonNull(values, "values");
 
-            Arrays.stream(values).forEach(this::argument);
-
-            return this;
+            return supplementalArguments(Arrays.asList(values));
         }
 
         /**
-         * Adds command arguments.
+         * Adds JVM, wrapper or Gateway arguments.
          *
          * @param values argument values
          * @return this builder
          */
-        public Builder arguments(Collection<String> values) {
-            Objects.requireNonNull(values, "values");
+        public Builder supplementalArguments(Collection<String> values) {
+            addCommandArguments(supplementalArguments, values);
 
-            values.forEach(this::argument);
             return this;
         }
 
@@ -369,7 +419,8 @@ public final class ContainerPlan {
             Objects.requireNonNull(other, "other");
 
             environment(other.environment());
-            arguments(other.arguments());
+            runtimeArguments(other.runtimeArguments());
+            supplementalArguments(other.supplementalArguments());
 
             other.exposedPorts().forEach(this::expose);
 
@@ -434,6 +485,15 @@ public final class ContainerPlan {
             }
 
             return value;
+        }
+
+        /**
+         * Validates and appends command arguments.
+         */
+        private static void addCommandArguments(List<String> target, Collection<String> values) {
+            Objects.requireNonNull(values, "values");
+
+            values.stream().map(Builder::requireCommandArgument).forEach(target::add);
         }
 
         /**
