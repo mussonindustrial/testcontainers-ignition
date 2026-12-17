@@ -93,7 +93,7 @@ public abstract class BaseIgnition8Profile implements IgnitionProfile {
      */
     protected void applyGatewayName(
             IgnitionVersion version, IgnitionContainerSpec specification, ContainerPlan.Builder plan) {
-        plan.arguments("-n", specification.gatewayName());
+        plan.runtimeArguments("-n", specification.gatewayName());
     }
 
     /**
@@ -120,7 +120,7 @@ public abstract class BaseIgnition8Profile implements IgnitionProfile {
         GatewayRestore restore = specification.gatewayRestore();
 
         plan.copy(restore.backup(), RESTORE_PATH, ContainerFileCopy.READ_ONLY_MODE);
-        plan.arguments("-r", RESTORE_PATH);
+        plan.runtimeArguments("-r", RESTORE_PATH);
         plan.environment("GATEWAY_RESTORE_DISABLED", Boolean.toString(restore.restoreDisabled()));
     }
 
@@ -137,7 +137,7 @@ public abstract class BaseIgnition8Profile implements IgnitionProfile {
             return;
         }
 
-        plan.argument("-d");
+        plan.runtimeArguments("-d");
         plan.expose(endpoints().port(DEBUG));
     }
 
@@ -150,7 +150,7 @@ public abstract class BaseIgnition8Profile implements IgnitionProfile {
      */
     protected void applyMaxMemory(
             IgnitionVersion version, IgnitionContainerSpec specification, ContainerPlan.Builder plan) {
-        plan.arguments("-m", specification.maxMemory());
+        plan.runtimeArguments("-m", specification.maxMemory());
     }
 
     /**
@@ -162,18 +162,11 @@ public abstract class BaseIgnition8Profile implements IgnitionProfile {
      */
     protected void applySupplementalArguments(
             IgnitionVersion version, IgnitionContainerSpec specification, ContainerPlan.Builder plan) {
-        List<String> arguments = new ArrayList<>(specification.additionalArguments());
+        plan.supplementalArguments(specification.additionalArguments());
 
         if (specification.allowUnsignedModules()) {
-            arguments.add("-Dignition.allowunsignedmodules=true");
+            plan.supplementalArguments("-Dignition.allowunsignedmodules=true");
         }
-
-        if (arguments.isEmpty()) {
-            return;
-        }
-
-        plan.argument("--");
-        plan.arguments(arguments);
     }
 
     /**
